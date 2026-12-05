@@ -1163,37 +1163,61 @@ MonoBehaviour:
   size: 240
   resolution: 100
   vertexJitter: 0.38
-  faceting: 0.55
+  faceting: 0.8
   seed: 1234
   layers:
-  - size: 28
-    height: 0.45
-    drift: {x: 1.2, y: 0.5}
-    morph: 0.3
-    peakiness: 1.8
-  - size: 12
-    height: 0.15
-    drift: {x: -0.6, y: 0.9}
-    morph: 0.4
-    peakiness: 1.3
-  - size: 5
-    height: 0.05
-    drift: {x: 0.8, y: -0.7}
+  - size: 30
+    height: 0.6
+    drift: {x: 5, y: 2}
     morph: 0.5
-    peakiness: 1
-  flowSpeed: 1
+    peakiness: 2.2
+  - size: 14
+    height: 0.25
+    drift: {x: 4, y: 3}
+    morph: 0.6
+    peakiness: 1.6
+  - size: 6
+    height: 0.08
+    drift: {x: 3, y: 1}
+    morph: 0.8
+    peakiness: 1.2
+  flowSpeed: 1.4
+  waveIntensity: 2.5
+  variationAmount: 0.8
+  variationSize: 90
+  variationDrift: {x: 2, y: 1}
   bigWaves: 1
   bigWaveInterval: {x: 25, y: 50}
-  bigWaveHeight: 3
-  bigWaveWidth: 7
-  bigWaveLength: 45
-  bigWaveSpeed: 9
+  bigWaveHeight: 7
+  bigWaveWidth: 11
+  bigWaveLength: 80
+  bigWaveSpeed: 11
   bigWaveDirection: {x: 1, y: 0.4}
   bigWaveDirectionSpread: 40
   debugSpawnKey: 98
   horizonWater: 1
   edgeFade: 0.3
-  scrollSpeed: {x: 0.03, y: 0.02}
+  textureTileSize: 20
+  textureFlow: {x: 3, y: 1.5}
+  textureSway: 0.6
+  textureDistortion: 2
+  colourByHeight: 1
+  troughColor: {r: 0.07, g: 0.27, b: 0.55, a: 1}
+  calmColor: {r: 0.13, g: 0.45, b: 0.75, a: 1}
+  crestColor: {r: 0.3, g: 0.75, b: 0.88, a: 1}
+  colourRange: 1.2
+  waveOpacity: 0.45
+  seeThroughFrom: 0.6
+  seeThroughFull: 2
+  foamColor: {r: 0.93, g: 0.98, b: 1, a: 1}
+  foamHeight: 1.4
+  foamSoftness: 0.8
+  foamSlope: 0.3
+  foamBreakup: 0.55
+  foamPatchSize: 4
+  bigWaveFoamTrail: 0.8
+  foamAmount: 2
+  surfaceFoam: 0.5
 --- !u!4 &2117001601 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5147557115902475161, guid: e0f354fe73eccc0448140a4138725ab5, type: 3}
