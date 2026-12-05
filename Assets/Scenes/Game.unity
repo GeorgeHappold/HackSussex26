@@ -351,7 +351,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 1
+  m_RenderPostProcessing: 0
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -1169,15 +1169,19 @@ MonoBehaviour:
   - size: 28
     height: 0.45
     drift: {x: 1.2, y: 0.5}
+    morph: 0.3
     peakiness: 1.8
   - size: 12
     height: 0.15
     drift: {x: -0.6, y: 0.9}
+    morph: 0.4
     peakiness: 1.3
   - size: 5
     height: 0.05
     drift: {x: 0.8, y: -0.7}
+    morph: 0.5
     peakiness: 1
+  flowSpeed: 1
   bigWaves: 1
   bigWaveInterval: {x: 25, y: 50}
   bigWaveHeight: 3
@@ -1187,10 +1191,8 @@ MonoBehaviour:
   bigWaveDirection: {x: 1, y: 0.4}
   bigWaveDirectionSpread: 40
   debugSpawnKey: 98
-  controlFog: 1
-  fogColor: {r: 0.62, g: 0.8, b: 0.92, a: 1}
-  fogStart: 0.3
-  matchCameraBackground: 1
+  horizonWater: 1
+  edgeFade: 0.3
   scrollSpeed: {x: 0.03, y: 0.02}
 --- !u!4 &2117001601 stripped
 Transform:
