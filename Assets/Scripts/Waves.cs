@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Endless low-poly ocean made of random, slowly morphing lumps.
-// - The water patch follows the camera, so you always see ocean around you.
+// - The water patch follows the player, so you always see ocean around you.
 // - Flat horizon water reaches out to the skyline, so there is no visible edge.
 // - Vertex jitter is tied to world position, so triangles don't "swim" as the patch moves.
 // - GetHeight / GetNormal use the same formula as the mesh.
@@ -48,16 +48,26 @@ public class SimpleWater : MonoBehaviour
     };
     [Tooltip("Speeds up or slows down all lump movement at once")]
     public float flowSpeed = 1f;
+    [Tooltip("Multiplies the height of all the regular lumps. 1 = gentle, 2-3 = rough, 4+ = stormy")]
+    [Range(0.5f, 5f)] public float waveIntensity = 2.5f;
+
+    [Header("Rough and calm patches")]
+    [Tooltip("0 = lumps are the same size everywhere. Higher = some areas nearly calm, others much rougher")]
+    [Range(0f, 0.95f)] public float variationAmount = 0.7f;
+    [Tooltip("How big the rough/calm patches are, in world units")]
+    public float variationSize = 110f;
+    [Tooltip("How fast the patches drift across the sea (world units per second)")]
+    public Vector2 variationDrift = new Vector2(2f, 1f);
 
     [Header("Rare big waves")]
     public bool bigWaves = true;
     [Tooltip("Random time between big waves, in seconds (min, max)")]
     public Vector2 bigWaveInterval = new Vector2(25f, 50f);
-    public float bigWaveHeight = 3f;
+    public float bigWaveHeight = 5f;
     [Tooltip("Front-to-back thickness. Smaller = steeper crest = more air")]
-    public float bigWaveWidth = 7f;
+    public float bigWaveWidth = 9f;
     [Tooltip("How long the crest is, side to side")]
-    public float bigWaveLength = 45f;
+    public float bigWaveLength = 70f;
     [Tooltip("How fast the big wave travels (world units per second)")]
     public float bigWaveSpeed = 9f;
     [Tooltip("General direction big waves travel in")]
@@ -76,8 +86,53 @@ public class SimpleWater : MonoBehaviour
     [Tooltip("Waves flatten out over this outer fraction of the patch, so they blend into the flat horizon water")]
     [Range(0.05f, 0.6f)] public float edgeFade = 0.3f;
 
-    [Header("Texture scroll (optional)")]
-    public Vector2 scrollSpeed = new Vector2(0.03f, 0.02f);
+    [Header("Texture motion")]
+    [Tooltip("How many world units the texture covers before it repeats")]
+    public float textureTileSize = 20f;
+    [Tooltip("Direction and speed the texture flows across the sea (world units per second)")]
+    public Vector2 textureFlow = new Vector2(1.5f, 0.8f);
+    [Tooltip("Gentle back-and-forth sway on top of the flow, in world units")]
+    public float textureSway = 0.6f;
+    [Tooltip("How much the texture bends and stretches over the moving lumps. 0 = flat")]
+    public float textureDistortion = 2f;
+
+    [Header("Colour by height (needs the Custom/LowPolyWater shader)")]
+    public bool colourByHeight = true;
+    [Tooltip("Colour in the dips between lumps")]
+    public Color troughColor = new Color(0.07f, 0.27f, 0.55f);
+    [Tooltip("Colour of flat water, also used for the horizon")]
+    public Color calmColor = new Color(0.13f, 0.45f, 0.75f);
+    [Tooltip("Colour on top of the lumps")]
+    public Color crestColor = new Color(0.30f, 0.75f, 0.88f);
+    [Tooltip("How much height it takes to go fully from calm to trough/crest colour")]
+    public float colourRange = 0.45f;
+
+    [Header("See-through waves (needs the Custom/LowPolyWater shader)")]
+    [Tooltip("Opacity of the high wave tops. 0 = invisible, 1 = solid. The rest of the ocean is solid")]
+    [Range(0f, 1f)] public float waveOpacity = 0.45f;
+    [Tooltip("Waves start turning see-through above this height")]
+    public float seeThroughFrom = 0.6f;
+    [Tooltip("Waves are fully at Wave Opacity at and above this height")]
+    public float seeThroughFull = 2f;
+
+    [Header("Crest foam")]
+    public Color foamColor = new Color(0.93f, 0.98f, 1f);
+    [Tooltip("Foam starts above this height. Normal lumps stay below it, big waves go over it")]
+    public float foamHeight = 0.8f;
+    [Tooltip("How gradually the foam fades in above Foam Height")]
+    public float foamSoftness = 0.6f;
+    [Tooltip("Whitecaps on steep wave faces. Steepness where foam starts: 0.2 = lots, 0.5 = only the steepest")]
+    [Range(0.05f, 0.8f)] public float foamSlope = 0.3f;
+    [Tooltip("Breaks the slope foam and trails into patches. 0 = solid, 1 = very patchy")]
+    [Range(0f, 1f)] public float foamBreakup = 0.55f;
+    [Tooltip("Size of the foam patches, in world units")]
+    public float foamPatchSize = 4f;
+    [Tooltip("Foam left behind big waves as they roll past. 0 = none")]
+    [Range(0f, 1f)] public float bigWaveFoamTrail = 0.8f;
+    [Tooltip("Master foam control. 1 = normal, 2 = lots, 3 = very stormy")]
+    [Range(0f, 3f)] public float foamAmount = 2f;
+    [Tooltip("Scattered foam streaks across the whole sea, not just on waves. 0 = none")]
+    [Range(0f, 1f)] public float surfaceFoam = 0.5f;
 
     Mesh mesh;
     Material mat;
@@ -96,7 +151,8 @@ public class SimpleWater : MonoBehaviour
     // One entry per mesh vertex (each triangle has its own 3 vertices for facets)
     int[] vertGrid;
     Vector3[] verts, normals;
-    Vector2[] uvs;
+    Vector2[] uvs, baseUvs;
+    Color[] gridCol, colors, skirtColors;
 
     // Big wave state
     bool bwActive;
@@ -166,11 +222,108 @@ public class SimpleWater : MonoBehaviour
                 normals[i + j] = Vector3.Lerp(gridN[vertGrid[i + j]], flat, faceting).normalized;
         }
 
+        // Bend the texture over the lumps, so it ripples as they travel underneath it
+        float distort = textureDistortion / Mathf.Max(textureTileSize, 0.01f);
+        for (int v = 0; v < uvs.Length; v++)
+        {
+            Vector3 n = gridN[vertGrid[v]];
+            uvs[v] = baseUvs[v] + new Vector2(n.x, n.z) * distort;
+        }
+
+        UpdateColours();
+
         mesh.vertices = verts;
         mesh.normals = normals;
+        mesh.uv = uvs;
+        mesh.colors = colors;
 
+        // Flow + sway (the flat horizon water shares this material, so it flows too)
         if (texProp != null)
-            mat.SetTextureOffset(texProp, scrollSpeed * t);
+        {
+            Vector2 sway = new Vector2(Mathf.Sin(t * 0.7f), Mathf.Cos(t * 0.53f)) * textureSway;
+            Vector2 offset = -(textureFlow * t + sway) / Mathf.Max(textureTileSize, 0.01f);
+            mat.SetTextureOffset(texProp, Vector2.Scale(offset, mat.GetTextureScale(texProp)));
+        }
+    }
+
+    // Dark troughs, light crests, foam on the highest peaks. Each triangle is
+    // pulled towards one flat colour by 'faceting', to match the low-poly shading.
+    void UpdateColours()
+    {
+        bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        Color Fix(Color c) => linear ? c.linear : c; // vertex colours aren't converted automatically
+
+        Color calm = colourByHeight ? Fix(calmColor) : Color.white;
+
+        if (colourByHeight)
+        {
+            Color trough = Fix(troughColor), crest = Fix(crestColor), foam = Fix(foamColor);
+            float range = Mathf.Max(colourRange, 0.01f);
+            float soft = Mathf.Max(foamSoftness, 0.01f);
+            float t = Time.time;
+            Vector3 o = transform.position;
+            float patchInv = 1f / Mathf.Max(foamPatchSize, 0.1f);
+            Vector2 foamShift = textureFlow * t;
+
+            for (int g = 0; g < gridY.Length; g++)
+            {
+                float y = gridY[g];
+                float h = Mathf.Clamp(y / range, -1f, 1f);
+                Color c = h < 0f ? Color.Lerp(calm, trough, -h) : Color.Lerp(calm, crest, h);
+
+                // More foam = lower thresholds and stronger foam
+                float boost = Mathf.Max(foamAmount, 0.01f);
+                float easier = 1f / Mathf.Sqrt(boost);
+
+                // 1. Foam on the highest peaks
+                float f = Mathf.SmoothStep(0f, 1f, (y - foamHeight * easier) / soft);
+
+                // 2. Whitecaps on steep faces (upper half of the wave only)
+                float steep = Mathf.Sqrt(Mathf.Max(0f, 1f - gridN[g].y * gridN[g].y)); // sine of the slope angle
+                float slopeFoam = Mathf.SmoothStep(0f, 1f, (steep - foamSlope * easier) / 0.12f)
+                                * Mathf.SmoothStep(0f, 1f, y / (range * 0.5f));
+
+                // 3. Trail of foam behind big waves
+                float wx = o.x + gridLocal[g].x, wz = o.z + gridLocal[g].y;
+                float trail = BigWaveFoam(wx, wz, t) * bigWaveFoamTrail;
+
+                // Break slope foam and trails into drifting patches
+                float pn = Mathf.PerlinNoise((wx - foamShift.x) * patchInv + 900f, (wz - foamShift.y) * patchInv + 900f);
+                float patches = Mathf.Lerp(1f, Mathf.SmoothStep(0f, 1f, (pn - 0.35f) / 0.25f), foamBreakup);
+
+                // 4. Scattered foam streaks everywhere
+                float sn = Mathf.PerlinNoise((wx - foamShift.x * 1.3f) * patchInv * 0.45f + 300f,
+                                             (wz - foamShift.y * 1.3f) * patchInv * 0.9f + 300f);
+                float streaks = Mathf.SmoothStep(0f, 1f, (sn - 0.62f) / 0.12f) * surfaceFoam * 0.7f;
+
+                f = Mathf.Max(f, Mathf.Max(slopeFoam, trail) * patches, streaks);
+                f = Mathf.Clamp01(f * boost) * gridFade[g];
+                Color col = Color.Lerp(c, foam, f);
+
+                // Solid ocean, see-through wave tops (foam always stays solid)
+                float see = Mathf.SmoothStep(0f, 1f, (y - seeThroughFrom) / Mathf.Max(seeThroughFull - seeThroughFrom, 0.01f));
+                col.a = Mathf.Lerp(Mathf.Lerp(1f, waveOpacity, see), 1f, f);
+                gridCol[g] = col;
+            }
+
+            for (int i = 0; i < colors.Length; i += 3)
+            {
+                Color avg = (gridCol[vertGrid[i]] + gridCol[vertGrid[i + 1]] + gridCol[vertGrid[i + 2]]) / 3f;
+                for (int j = 0; j < 3; j++)
+                    colors[i + j] = Color.Lerp(gridCol[vertGrid[i + j]], avg, faceting);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
+        }
+
+        // Horizon water is always calm, so it matches the faded edge of the patch
+        if (skirt != null)
+        {
+            for (int i = 0; i < skirtColors.Length; i++) skirtColors[i] = calm;
+            skirt.colors = skirtColors;
+        }
     }
 
     // ---------- Public queries ----------
@@ -226,7 +379,53 @@ public class SimpleWater : MonoBehaviour
 
             y += L.height * (2f * shaped - 1f);
         }
+
+        y *= waveIntensity;
+
+        // Large, slowly drifting patches where the lumps are bigger or smaller
+        if (variationAmount > 0f)
+        {
+            float ft = t * flowSpeed;
+            float inv = 1f / Mathf.Max(variationSize, 1f);
+            float vx = (x - variationDrift.x * ft) * inv;
+            float vz = (z - variationDrift.y * ft) * inv;
+            float vn = Mathf.PerlinNoise(vx * 0.8f + vz * 0.6f + 500f + off, -vx * 0.6f + vz * 0.8f + 700f + off);
+            vn = Mathf.Clamp01(0.5f + (vn - 0.5f) * 2f);
+            y *= Mathf.Lerp(1f - variationAmount, 1f + variationAmount, vn);
+        }
+
         return y + BigWaveHeight(x, z, t);
+    }
+
+    // ---------- Presets ----------
+
+    // Right-click the component's header -> "Apply Stormy Preset".
+    // Do it outside Play mode so the values are saved.
+    [ContextMenu("Apply Stormy Preset")]
+    void ApplyStormyPreset()
+    {
+#if UNITY_EDITOR
+        UnityEditor.Undo.RecordObject(this, "Apply Stormy Preset");
+#endif
+        layers = new[]
+        {
+            new LumpLayer { size = 30f, height = 0.6f,  drift = new Vector2(5f, 2f),   morph = 0.5f, peakiness = 2.2f },
+            new LumpLayer { size = 14f, height = 0.25f, drift = new Vector2(4f, 3f),   morph = 0.6f, peakiness = 1.6f },
+            new LumpLayer { size = 6f,  height = 0.08f, drift = new Vector2(3f, 1f),   morph = 0.8f, peakiness = 1.2f },
+        };
+        flowSpeed = 1.4f;
+        waveIntensity = 2.5f;
+        variationAmount = 0.8f;
+        variationSize = 90f;
+        bigWaveHeight = 7f;
+        bigWaveWidth = 11f;
+        bigWaveLength = 80f;
+        bigWaveSpeed = 11f;
+        colourRange = 1.2f;
+        foamHeight = 1.4f;
+        foamSoftness = 0.8f;
+        faceting = 0.8f;
+        textureFlow = new Vector2(3f, 1.5f);
     }
 
     // ---------- Rare big waves ----------
@@ -294,6 +493,27 @@ public class SimpleWater : MonoBehaviour
         return bigWaveHeight * profile * ends * envelope;
     }
 
+    // Foam for the big wave: on its crest, plus a long fading trail behind it
+    float BigWaveFoam(float x, float z, float t)
+    {
+        if (!bwActive) return 0f;
+
+        float traveled = Mathf.Max(0f, (t - bwStart) * bigWaveSpeed);
+        float px = x - bwOrigin.x, pz = z - bwOrigin.y;
+        float along = px * bwDir.x + pz * bwDir.y - traveled;
+        float side = -px * bwDir.y + pz * bwDir.x;
+
+        float life = traveled / bwTravel;
+        float envelope = Mathf.SmoothStep(0f, 1f, life / 0.15f) * Mathf.SmoothStep(0f, 1f, (1f - life) / 0.15f);
+
+        float w = Mathf.Max(bigWaveWidth, 0.1f), l = Mathf.Max(bigWaveLength, 0.1f);
+        float amount = along < 0f
+            ? Mathf.Exp(along / (w * 3f))                  // trail behind, fading out
+            : Mathf.Exp(-(along * along) / (w * w * 0.3f)); // sharp edge at the front
+        float ends = Mathf.Exp(-(side * side) / (l * l));
+        return amount * ends * envelope;
+    }
+
     void BuildMesh()
     {
         int gp = r + 1;
@@ -307,6 +527,9 @@ public class SimpleWater : MonoBehaviour
         verts = new Vector3[vc];
         normals = new Vector3[vc];
         uvs = new Vector2[vc];
+        baseUvs = new Vector2[vc];
+        colors = new Color[vc];
+        gridCol = new Color[gp * gp];
         var tris = new int[vc];
 
         int v = 0;
@@ -338,6 +561,7 @@ public class SimpleWater : MonoBehaviour
 
         float maxH = 0f;
         foreach (var L in layers) maxH += Mathf.Abs(L.height);
+        maxH *= (1f + variationAmount) * 5f; // room for Wave Intensity to be raised in Play mode
         maxH += Mathf.Abs(bigWaveHeight);
         mesh.bounds = new Bounds(Vector3.zero, new Vector3(size + cell * 4f, maxH * 2f + 1f, size + cell * 4f));
 
@@ -379,15 +603,15 @@ public class SimpleWater : MonoBehaviour
 
         // World-space UVs so textures don't jump when the patch moves
         Vector2 o = new Vector2(transform.position.x, transform.position.z);
-        for (int v = 0; v < uvs.Length; v++)
-            uvs[v] = (o + gridLocal[vertGrid[v]]) / 20f;
-        mesh.uv = uvs;
+        float tile = Mathf.Max(textureTileSize, 0.01f);
+        for (int v = 0; v < baseUvs.Length; v++)
+            baseUvs[v] = (o + gridLocal[vertGrid[v]]) / tile;
 
         if (skirt != null)
         {
             var suv = new Vector2[skirtVerts.Length];
             for (int i = 0; i < skirtVerts.Length; i++)
-                suv[i] = (o + new Vector2(skirtVerts[i].x, skirtVerts[i].z)) / 20f;
+                suv[i] = (o + new Vector2(skirtVerts[i].x, skirtVerts[i].z)) / tile;
             skirt.uv = suv;
         }
     }
@@ -420,6 +644,7 @@ public class SimpleWater : MonoBehaviour
         skirt.triangles = tris;
         skirt.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up };
         skirt.RecalculateBounds();
+        skirtColors = new Color[skirtVerts.Length];
 
         var go = new GameObject("HorizonWater");
         go.transform.SetParent(transform, false);
