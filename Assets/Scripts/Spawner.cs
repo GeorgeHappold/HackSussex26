@@ -15,8 +15,11 @@ public class Spawner : MonoBehaviour
     public int maxAlive = 0;                   // 0 = no limit
     public float lifetime = 0f;                // seconds before a spawned object disappears; 0 = never
 
-    [Header("Area (centred on this object)")]
+    [Header("Area")]
     public Vector2 areaSize = new Vector2(50f, 50f); // width (X) and depth (Z)
+    public bool aroundPlayer = true;           // centre the area on the player (needed for the endless ocean)
+    public float minDistanceFromPlayer = 15f;  // never spawn closer than this to the player
+    public float despawnDistance = 150f;       // remove spawned objects left this far behind; 0 = never
 
     [Header("Height")]
     public SimpleWater water;                  // optional: if set, spawns on the wave surface
@@ -27,14 +30,21 @@ public class Spawner : MonoBehaviour
 
     float timer;
     readonly List<GameObject> pool = new List<GameObject>();
+    Transform player;
 
     void Start()
     {
         timer = spawnOnStart ? spawnInterval : 0f;
+        SurfboardController board = FindFirstObjectByType<SurfboardController>();
+        if (board != null) player = board.transform;
     }
+
+    Vector3 AreaCentre() => aroundPlayer && player != null ? player.position : transform.position;
 
     void Update()
     {
+        DespawnFarAway();
+
         timer += Time.deltaTime;
         if (timer >= spawnInterval)
         {
@@ -53,12 +63,18 @@ public class Spawner : MonoBehaviour
         }
         if (maxAlive > 0 && CountAlive() >= maxAlive) return;
 
-        Vector3 pos = transform.position + new Vector3(
-            Random.Range(-areaSize.x / 2f, areaSize.x / 2f),
-            0f,
-            Random.Range(-areaSize.y / 2f, areaSize.y / 2f));
+        Vector3 centre = AreaCentre();
+        Vector3 pos = centre;
+        for (int tries = 0; tries < 20; tries++)
+        {
+            pos = centre + new Vector3(
+                Random.Range(-areaSize.x / 2f, areaSize.x / 2f),
+                0f,
+                Random.Range(-areaSize.y / 2f, areaSize.y / 2f));
+            if (player == null || FlatDistance(pos, player.position) >= minDistanceFromPlayer) break;
+        }
 
-        pos.y = (water != null ? water.GetHeight(pos) : transform.position.y) + heightOffset;
+        pos.y = (water != null ? water.GetHeight(pos) : centre.y) + heightOffset;
 
         Quaternion rot = randomYRotation
             ? Quaternion.Euler(0f, Random.Range(0f, 360f), 0f)
@@ -83,10 +99,25 @@ public class Spawner : MonoBehaviour
     // Spawned objects are parented to the spawner, so destroyed ones drop out automatically.
     int CountAlive() => transform.childCount;
 
+    // On the endless ocean the player rides away from old objects; clear those out
+    // so they don't use up Max Alive and new ones can appear near the player.
+    void DespawnFarAway()
+    {
+        if (despawnDistance <= 0f || player == null) return;
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = transform.GetChild(i);
+            if (FlatDistance(child.position, player.position) > despawnDistance)
+                Destroy(child.gameObject);
+        }
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
     // Draws the spawn area in the Scene view when the Spawner is selected.
     void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(0f, 1f, 0.5f, 0.4f);
-        Gizmos.DrawWireCube(transform.position, new Vector3(areaSize.x, 0.1f, areaSize.y));
+        Gizmos.DrawWireCube(AreaCentre(), new Vector3(areaSize.x, 0.1f, areaSize.y));
     }
 }

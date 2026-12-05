@@ -52,6 +52,13 @@ public class SurfboardController : MonoBehaviour
     [Tooltip("How quickly the board levels out in the air")]
     public float airTiltSmoothing = 2f;
 
+    [Header("Jump (only while the Jump power-up is active)")]
+    public float jumpForce = 10f;
+
+    // Set every frame by PlayerPowerUps
+    public bool JumpUnlocked { get; set; }
+    public float SpeedMultiplier { get; set; } = 1f;
+
     public bool IsAirborne => !grounded;
     // Called on landing with how hard you hit (use for splash, camera shake, score...)
     public System.Action<float> Landed;
@@ -67,6 +74,7 @@ public class SurfboardController : MonoBehaviour
     float lastRideY;   // surface height under the board last step
     float rideVy;      // how fast the surface under the board was moving up/down last step
     float rideTime;    // seconds since we last landed
+    bool jumpPressed;
 
     float SurfaceY(Vector3 p) => water != null ? water.GetHeight(p, rideMinWavelength) : waterHeight;
 
@@ -82,6 +90,12 @@ public class SurfboardController : MonoBehaviour
         heading = transform.eulerAngles.y;
         speed = normalSpeed;
         lastRideY = SurfaceY(rb.position) + rideHeight;
+    }
+
+    void Update()
+    {
+        // Read the key here (FixedUpdate can miss a single key press)
+        if (JumpUnlocked && Input.GetKeyDown(KeyCode.Space)) jumpPressed = true;
     }
 
     void FixedUpdate()
@@ -114,6 +128,7 @@ public class SurfboardController : MonoBehaviour
         float targetSpeed = normalSpeed;
         if (throttle > 0.1f) targetSpeed = fastSpeed;
         if (throttle < -0.1f) targetSpeed = slowSpeed;
+        targetSpeed *= SpeedMultiplier;   // Speed Boost power-up
         speed = Mathf.MoveTowards(speed, targetSpeed, acceleration * dt);
 
         // --- Drift: hard steer to start, only stops when you nearly let go (no flickering)
@@ -154,7 +169,13 @@ public class SurfboardController : MonoBehaviour
             // gravity can pull us down, we leave the water.
             bool surfaceFallsAway = surfaceVy < rideVy - gravity * stickiness * dt;
 
-            if (rideVy > minLaunchSpeed && surfaceFallsAway && rideTime > landingCooldown)
+            if (jumpPressed && JumpUnlocked)
+            {
+                // Jump power-up: pop off the water (adds to the wave's own upward motion)
+                grounded = false;
+                upward = Mathf.Max(surfaceVy, 0f) + jumpForce;
+            }
+            else if (rideVy > minLaunchSpeed && surfaceFallsAway && rideTime > landingCooldown)
             {
                 grounded = false;
                 upward = rideVy * launchBoost;
@@ -172,6 +193,7 @@ public class SurfboardController : MonoBehaviour
             upward -= g * dt;
         }
         rideVy = surfaceVy;
+        jumpPressed = false;
 
         SetVelocity(forward * speed + right * sideways + Vector3.up * upward);
 

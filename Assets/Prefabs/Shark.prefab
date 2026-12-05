@@ -218,7 +218,7 @@ MonoBehaviour:
   fallbackSpeed: 12
   acceleration: 12
   turnSpeed: 180
-  stopDistance: 2.5
+  stopDistance: 0.3
   maxLeadTime: 0
   turnSlowdown: 0.5
   visibleFraction: 0.58

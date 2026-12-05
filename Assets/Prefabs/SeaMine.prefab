@@ -1,0 +1,115 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &7093299625825618468
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -7981514964708312862, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_Name
+      value: SeaMine
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6601043233671942095, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: -7981514964708312862, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2841425309279316894}
+    - targetCorrespondingSourceObject: {fileID: -7981514964708312862, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5182736450917263841}
+  m_SourcePrefab: {fileID: 3150474306388093854, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+--- !u!1 &8307874679090574022 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -7981514964708312862, guid: e9fc66c224e850d49a6dfc7a704f19eb, type: 3}
+  m_PrefabInstance: {fileID: 7093299625825618468}
+  m_PrefabAsset: {fileID: 0}
+--- !u!136 &2841425309279316894
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8307874679090574022}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 1
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &5182736450917263841
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8307874679090574022}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 611d9185957b2ff44ab2f9f77d963523, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::FloatingItem
+  type: 4
+  water: {fileID: 0}
+  waterHeight: 0
+  floatHeight: 0
+  bobAmount: 0.05
+  bobSpeed: 1
+  spinSpeed: 0
+  pickupPadding: 0.5
+  pickupRadius: 1.5
+  pickupHeight: 3
