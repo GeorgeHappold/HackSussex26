@@ -6,10 +6,12 @@ using UnityEngine;
 public class SurfboardController : MonoBehaviour
 {
     [Header("Water")]
-    public SimpleWater water;           // drag your water Plane here
-    public float waterHeight = 0f;      // only used if no water is assigned
-    public float rideHeight = 1f;       // how high the capsule's centre sits above the water
-    public float tiltSmoothing = 8f;    // how fast the board tilts to match the wave
+    public SimpleWater water;
+    public float waterHeight = 0f;
+    public float rideHeight = 0.05f;
+    public float boardHalfLength = 0.9f;
+    public float tiltSmoothing = 6f;
+    public float maxFollowSpeed = 15f;  // caps how fast the board snaps up/down to the wave
 
     [Header("Speed")]
     public float normalSpeed = 15f;
@@ -20,8 +22,13 @@ public class SurfboardController : MonoBehaviour
     [Header("Steering")]
     public float turnSpeed = 90f;
     public float grip = 6f;
+    public float leanAngle = 15f;
+    public float driftLeanAngle = 30f;
+    public float leanSmoothing = 6f;    // higher = snappier lean, lower = smoother
 
     [Header("Drift")]
+    public float driftStartSteer = 0.5f; // steer this hard to start a drift
+    public float driftEndSteer = 0.15f;  // drift only ends when you steer less than this
     public float driftGrip = 1f;
     public float driftTurnBonus = 1.5f;
     public float driftBoost = 8f;
@@ -37,9 +44,13 @@ public class SurfboardController : MonoBehaviour
     float driftTime;
     bool jumpPressed;
     bool grounded;
+    float currentLean;
     Vector3 surfaceNormal = Vector3.up;
 
     float SurfaceY(Vector3 p) => water != null ? water.GetHeight(p) : waterHeight;
+
+    // Frame-rate independent smoothing factor (always between 0 and 1)
+    static float Smooth(float sharpness, float dt) => 1f - Mathf.Exp(-sharpness * dt);
 
     void Start()
     {
@@ -75,8 +86,13 @@ public class SurfboardController : MonoBehaviour
         if (throttle < -0.1f) targetSpeed = slowSpeed;
         speed = Mathf.MoveTowards(speed, targetSpeed, acceleration * dt);
 
-        // --- Drift
-        if (grounded && driftHeld && Mathf.Abs(steer) > 0.3f)
+        // --- Drift: hard steer to start, only stops when you nearly let go (no flickering)
+        float absSteer = Mathf.Abs(steer);
+        bool keepDrifting = isDrifting
+            ? driftHeld && absSteer > driftEndSteer
+            : driftHeld && absSteer > driftStartSteer && grounded;
+
+        if (keepDrifting)
         {
             isDrifting = true;
             driftTime += dt;
@@ -98,14 +114,14 @@ public class SurfboardController : MonoBehaviour
         // --- Sideways slide
         float sideways = Vector3.Dot(velocity, right);
         float currentGrip = isDrifting ? driftGrip : grip;
-        sideways = Mathf.Lerp(sideways, 0f, currentGrip * dt);
+        sideways = Mathf.Lerp(sideways, 0f, Smooth(currentGrip, dt));
 
         // --- Up/down: ride the wave, jump, or fall
         float upward = velocity.y;
         if (grounded)
         {
             if (jumpPressed) upward = jumpForce;
-            else upward = (rideY - rb.position.y) / dt;   // follow the wave surface
+            else upward = Mathf.Clamp((rideY - rb.position.y) / dt, -maxFollowSpeed, maxFollowSpeed);
         }
         else
         {
@@ -115,13 +131,18 @@ public class SurfboardController : MonoBehaviour
 
         SetVelocity(forward * speed + right * sideways + Vector3.up * upward);
 
-        // --- Tilt to match the wave, plus lean into turns
-        Vector3 targetNormal = (grounded && water != null) ? water.GetNormal(rb.position) : Vector3.up;
-        surfaceNormal = Vector3.Slerp(surfaceNormal, targetNormal, tiltSmoothing * dt);
+        // --- Tilt to match the wave (smoothed)
+        Vector3 targetNormal = (grounded && water != null)
+            ? water.GetNormal(rb.position, boardHalfLength)
+            : Vector3.up;
+        surfaceNormal = Vector3.Slerp(surfaceNormal, targetNormal, Smooth(tiltSmoothing, dt));
         Quaternion tilt = Quaternion.FromToRotation(Vector3.up, surfaceNormal);
 
-        float lean = grounded ? -steer * (isDrifting ? 30f : 15f) : 0f;
-        rb.MoveRotation(tilt * rotation * Quaternion.Euler(0f, 0f, lean));
+        // --- Lean into turns (smoothed, never snaps)
+        float targetLean = grounded ? -steer * (isDrifting ? driftLeanAngle : leanAngle) : 0f;
+        currentLean = Mathf.Lerp(currentLean, targetLean, Smooth(leanSmoothing, dt));
+
+        rb.MoveRotation(tilt * rotation * Quaternion.Euler(0f, 0f, currentLean));
     }
 
     Vector3 GetVelocity()

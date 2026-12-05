@@ -1,0 +1,35 @@
+using UnityEngine;
+
+public class SurfCamera : MonoBehaviour
+{
+    public Transform target;            // drag your Player here
+    public float distance = 6f;         // how far behind
+    public float height = 2.5f;         // how high above
+    public float lookHeight = 1.2f;     // aims at the surfer's chest, not his feet
+    public float followSmoothing = 10f; // position smoothing
+    public float turnSmoothing = 4f;    // how quickly the camera swings round when you turn
+
+    float yaw;
+
+    void Start()
+    {
+        if (target) yaw = target.eulerAngles.y;
+    }
+
+    void LateUpdate()   // runs after the player has moved, so no jitter
+    {
+        if (!target) return;
+
+        // Use only the heading: ignore lean and wave tilt
+        Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
+        if (flatForward.sqrMagnitude > 0.001f)
+        {
+            float targetYaw = Quaternion.LookRotation(flatForward).eulerAngles.y;
+            yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-turnSmoothing * Time.deltaTime));
+        }
+
+        Vector3 desired = target.position + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, height, -distance);
+        transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSmoothing * Time.deltaTime));
+        transform.LookAt(target.position + Vector3.up * lookHeight);
+    }
+}
