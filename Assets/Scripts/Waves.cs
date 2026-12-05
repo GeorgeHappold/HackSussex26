@@ -16,8 +16,10 @@ public class SimpleWater : MonoBehaviour
         public float size;
         [Tooltip("How tall the lumps are, in world units")]
         public float height;
-        [Tooltip("How fast the lumps drift and change shape (world units per second)")]
+        [Tooltip("Direction and speed the lumps travel across the sea (world units per second)")]
         public Vector2 drift;
+        [Tooltip("How quickly the lumps change shape as they travel. 0 = they keep their shape")]
+        public float morph;
         [Tooltip("1 = even rolling lumps. 2-3 = mostly calm with occasional taller humps")]
         [Range(1f, 4f)] public float peakiness;
     }
@@ -40,10 +42,12 @@ public class SimpleWater : MonoBehaviour
     [Header("Lumps (big and slow first, small detail last)")]
     public LumpLayer[] layers =
     {
-        new LumpLayer { size = 28f, height = 0.45f, drift = new Vector2(1.2f, 0.5f),   peakiness = 1.8f },
-        new LumpLayer { size = 12f, height = 0.15f, drift = new Vector2(-0.6f, 0.9f),  peakiness = 1.3f },
-        new LumpLayer { size = 5f,  height = 0.05f, drift = new Vector2(0.8f, -0.7f),  peakiness = 1f },
+        new LumpLayer { size = 28f, height = 0.45f, drift = new Vector2(3.5f, 1.5f), morph = 0.3f, peakiness = 1.8f },
+        new LumpLayer { size = 12f, height = 0.15f, drift = new Vector2(2.6f, 2.2f), morph = 0.4f, peakiness = 1.3f },
+        new LumpLayer { size = 5f,  height = 0.05f, drift = new Vector2(2.2f, 0.6f), morph = 0.5f, peakiness = 1f },
     };
+    [Tooltip("Speeds up or slows down all lump movement at once")]
+    public float flowSpeed = 1f;
 
     [Header("Rare big waves")]
     public bool bigWaves = true;
@@ -190,9 +194,9 @@ public class SimpleWater : MonoBehaviour
 
     // ---------- Internals ----------
 
-    // The one height formula. Each layer blends two noise samples that drift in
-    // different directions at odd angles, so the lumps morph instead of sliding
-    // in rows.
+    // The one height formula. Each layer travels across the sea in its drift
+    // direction. It blends two noise patterns at odd angles (so there are no
+    // rows), and one of them slowly shifts so the lumps change shape as they go.
     float Sample(float x, float z, float t, float minSize)
     {
         float y = 0f;
@@ -204,12 +208,17 @@ public class SimpleWater : MonoBehaviour
             if (L.size < minSize) continue;
 
             float inv = 1f / Mathf.Max(L.size, 0.01f);
-            float dx = L.drift.x * t, dz = L.drift.y * t;
+            float ft = t * flowSpeed;
 
-            float ax = ((x + dx) * 0.80f + (z + dz) * 0.60f) * inv + 100f + i * 37.1f + off;
-            float az = (-(x + dx) * 0.60f + (z + dz) * 0.80f) * inv + 100f + off;
-            float bx = ((x - dz * 0.7f) * 0.28f - (z + dx * 0.7f) * 0.96f) * inv + 300f + i * 53.3f + off;
-            float bz = ((x - dz * 0.7f) * 0.96f + (z + dx * 0.7f) * 0.28f) * inv + 300f + off;
+            // Both patterns move together in the drift direction, so the lumps visibly travel
+            float px = x - L.drift.x * ft;
+            float pz = z - L.drift.y * ft;
+            float m = L.morph * ft; // slow shape change, in noise units
+
+            float ax = (px * 0.80f + pz * 0.60f) * inv + 100f + i * 37.1f + off;
+            float az = (-px * 0.60f + pz * 0.80f) * inv + 100f + off;
+            float bx = (px * 0.28f - pz * 0.96f) * inv + 300f + i * 53.3f + off + m;
+            float bz = (px * 0.96f + pz * 0.28f) * inv + 300f + off - m * 0.6f;
 
             float avg = (Mathf.PerlinNoise(ax, az) + Mathf.PerlinNoise(bx, bz)) * 0.5f;
             float n = Mathf.Clamp01(0.5f + (avg - 0.5f) * 1.8f); // restore contrast lost by averaging
