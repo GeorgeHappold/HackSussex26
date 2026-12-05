@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Endless low-poly ocean made of random, slowly morphing lumps.
 // - The water patch follows the camera, so you always see ocean around you.
-// - Distance fog hides the edge of the patch.
+// - Flat horizon water reaches out to the skyline, so there is no visible edge.
 // - Vertex jitter is tied to world position, so triangles don't "swim" as the patch moves.
 // - GetHeight / GetNormal use the same formula as the mesh.
 // Keep the Water object's Rotation at 0,0,0 and Scale at 1,1,1 (the script enforces this).
@@ -23,11 +23,11 @@ public class SimpleWater : MonoBehaviour
     }
 
     [Header("Follow camera (endless ocean)")]
-    [Tooltip("The water recentres on this. Leave empty to use the Main Camera.")]
+    [Tooltip("The water recentres on this. Leave empty to use the player (SurfboardController), or the Main Camera if there isn't one.")]
     public Transform followTarget;
 
     [Header("Mesh (low-poly)")]
-    [Tooltip("Width of the water patch around the camera. Fog hides its edge.")]
+    [Tooltip("Width of the wavy water patch around the player. Flat water continues beyond it.")]
     public float size = 240f;
     [Tooltip("Triangles across. Higher = smaller triangles but slower.")]
     [Range(20, 200)] public int resolution = 100;
@@ -66,13 +66,11 @@ public class SimpleWater : MonoBehaviour
     public bool BigWaveActive => bwActive;
     public System.Action BigWaveSpawned; // hook up a sound / warning UI here
 
-    [Header("Distance fog")]
-    public bool controlFog = true;
-    public Color fogColor = new Color(0.62f, 0.80f, 0.92f);
-    [Tooltip("Where fog starts, as a fraction of the distance to the edge")]
-    [Range(0.05f, 0.85f)] public float fogStart = 0.3f;
-    [Tooltip("Make the Main Camera's background the fog colour, so the horizon blends perfectly")]
-    public bool matchCameraBackground = true;
+    [Header("Horizon (no fog)")]
+    [Tooltip("Adds flat water from the edge of the wave patch out past the camera's view distance, so there's no visible edge")]
+    public bool horizonWater = true;
+    [Tooltip("Waves flatten out over this outer fraction of the patch, so they blend into the flat horizon water")]
+    [Range(0.05f, 0.6f)] public float edgeFade = 0.3f;
 
     [Header("Texture scroll (optional)")]
     public Vector2 scrollSpeed = new Vector2(0.03f, 0.02f);
@@ -87,7 +85,10 @@ public class SimpleWater : MonoBehaviour
     // One entry per grid point
     Vector2[] gridLocal;
     float[] gridY;
+    float[] gridFade;   // 1 in the middle, 0 at the patch edge
     Vector3[] gridN;
+    Mesh skirt;
+    Vector3[] skirtVerts;
     // One entry per mesh vertex (each triangle has its own 3 vertices for facets)
     int[] vertGrid;
     Vector3[] verts, normals;
@@ -107,13 +108,19 @@ public class SimpleWater : MonoBehaviour
         r = Mathf.Max(2, resolution & ~1); // must be even
         cell = size / r;
 
-        BuildMesh();
+        if (followTarget == null)
+        {
+            var player = FindFirstObjectByType<SurfboardController>();
+            if (player != null) followTarget = player.transform;
+        }
 
         mat = GetComponent<Renderer>().material;
         if (mat.HasProperty("_BaseMap")) texProp = "_BaseMap";
         else if (mat.HasProperty("_MainTex")) texProp = "_MainTex";
 
-        if (controlFog) ApplyFog();
+        if (horizonWater) BuildSkirt();
+        BuildMesh();
+
         ScheduleNextBigWave();
     }
 
@@ -128,7 +135,7 @@ public class SimpleWater : MonoBehaviour
 
         // Heights: evaluate each grid point once
         for (int g = 0; g < gridLocal.Length; g++)
-            gridY[g] = Sample(o.x + gridLocal[g].x, o.z + gridLocal[g].y, t, 0f);
+            gridY[g] = Sample(o.x + gridLocal[g].x, o.z + gridLocal[g].y, t, 0f) * gridFade[g];
 
         // Smooth normals from neighbouring grid points
         for (int z = 0; z <= r; z++)
@@ -232,7 +239,7 @@ public class SimpleWater : MonoBehaviour
         float cs = Mathf.Cos(angle), sn = Mathf.Sin(angle);
         bwDir = new Vector2(baseDir.x * cs - baseDir.y * sn, baseDir.x * sn + baseDir.y * cs);
 
-        // Start hidden in the fog behind the player, aimed to roll right through them
+        // Start far behind the player (where waves are flattened), aimed to roll right through them
         float startDist = size * 0.45f;
         bwOrigin = new Vector2(p.x, p.z) - bwDir * startDist;
         bwTravel = startDist * 2f;
@@ -283,6 +290,7 @@ public class SimpleWater : MonoBehaviour
         int gp = r + 1;
         gridLocal = new Vector2[gp * gp];
         gridY = new float[gp * gp];
+        gridFade = new float[gp * gp];
         gridN = new Vector3[gp * gp];
 
         int vc = r * r * 6;
@@ -344,13 +352,20 @@ public class SimpleWater : MonoBehaviour
         transform.position = new Vector3(ox * cell, transform.position.y, oz * cell);
 
         int gp = r + 1, half = r / 2;
+        float halfSize = half * cell;
         for (int z = 0; z <= r; z++)
         for (int x = 0; x <= r; x++)
         {
             int wx = ox + x - half, wz = oz + z - half; // world grid index
-            float jx = (Hash(wx, wz, seed) * 2f - 1f) * vertexJitter * cell;
-            float jz = (Hash(wx, wz, seed + 7919) * 2f - 1f) * vertexJitter * cell;
-            gridLocal[z * gp + x] = new Vector2((x - half) * cell + jx, (z - half) * cell + jz);
+            bool edge = x == 0 || x == r || z == 0 || z == r; // keep the border straight so it meets the horizon water
+            float jx = edge ? 0f : (Hash(wx, wz, seed) * 2f - 1f) * vertexJitter * cell;
+            float jz = edge ? 0f : (Hash(wx, wz, seed + 7919) * 2f - 1f) * vertexJitter * cell;
+            Vector2 lp = new Vector2((x - half) * cell + jx, (z - half) * cell + jz);
+            gridLocal[z * gp + x] = lp;
+
+            // Flatten the waves towards the edge
+            float d = Mathf.Max(Mathf.Abs(lp.x), Mathf.Abs(lp.y)) / halfSize;
+            gridFade[z * gp + x] = horizonWater ? 1f - Mathf.SmoothStep(0f, 1f, (d - (1f - edgeFade)) / edgeFade) : 1f;
         }
 
         // World-space UVs so textures don't jump when the patch moves
@@ -358,6 +373,51 @@ public class SimpleWater : MonoBehaviour
         for (int v = 0; v < uvs.Length; v++)
             uvs[v] = (o + gridLocal[vertGrid[v]]) / 20f;
         mesh.uv = uvs;
+
+        if (skirt != null)
+        {
+            var suv = new Vector2[skirtVerts.Length];
+            for (int i = 0; i < skirtVerts.Length; i++)
+                suv[i] = (o + new Vector2(skirtVerts[i].x, skirtVerts[i].z)) / 20f;
+            skirt.uv = suv;
+        }
+    }
+
+    // A flat ring of water from the edge of the wave patch out past the camera's
+    // view distance. It moves with the patch, so you never see an edge.
+    void BuildSkirt()
+    {
+        float far = Camera.main != null ? Camera.main.farClipPlane : 1000f;
+        float inner = (r / 2) * cell;
+        float outer = inner + far * 1.2f;
+
+        skirtVerts = new[]
+        {
+            new Vector3(-outer, 0f, -outer), new Vector3(outer, 0f, -outer),
+            new Vector3(outer, 0f, outer),   new Vector3(-outer, 0f, outer),
+            new Vector3(-inner, 0f, -inner), new Vector3(inner, 0f, -inner),
+            new Vector3(inner, 0f, inner),   new Vector3(-inner, 0f, inner),
+        };
+        int[] tris =
+        {
+            0, 4, 5,  0, 5, 1,   // bottom
+            1, 5, 6,  1, 6, 2,   // right
+            2, 6, 7,  2, 7, 3,   // top
+            3, 7, 4,  3, 4, 0,   // left
+        };
+
+        skirt = new Mesh { name = "HorizonWater" };
+        skirt.vertices = skirtVerts;
+        skirt.triangles = tris;
+        skirt.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+        skirt.RecalculateBounds();
+
+        var go = new GameObject("HorizonWater");
+        go.transform.SetParent(transform, false);
+        go.AddComponent<MeshFilter>().mesh = skirt;
+        var mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat; // same material, so it matches and scrolls too
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     static float Hash(int x, int z, int salt)
@@ -368,22 +428,6 @@ public class SimpleWater : MonoBehaviour
             h = (h ^ (h >> 13)) * 1274126177u;
             h ^= h >> 16;
             return (h & 0xFFFFFF) / 16777215f;
-        }
-    }
-
-    void ApplyFog()
-    {
-        float edge = size * 0.5f - cell * 2f; // closest the patch edge can be to the camera
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = fogColor;
-        RenderSettings.fogStartDistance = edge * fogStart;
-        RenderSettings.fogEndDistance = edge * 0.95f;
-
-        if (matchCameraBackground && Camera.main != null)
-        {
-            Camera.main.clearFlags = CameraClearFlags.SolidColor;
-            Camera.main.backgroundColor = fogColor;
         }
     }
 }
