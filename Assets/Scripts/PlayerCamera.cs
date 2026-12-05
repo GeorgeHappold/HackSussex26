@@ -9,11 +9,18 @@ public class SurfCamera : MonoBehaviour
     public float followSmoothing = 10f; // position smoothing
     public float turnSmoothing = 4f;    // how quickly the camera swings round when you turn
 
+    [Header("Stay above the water")]
+    public SimpleWater water;           // found automatically if left empty
+    public float surfaceMargin = 1f;    // minimum height above the wave right under the camera
+
     float yaw;
+    Camera cam;
 
     void Start()
     {
         if (target) yaw = target.eulerAngles.y;
+        if (water == null) water = FindFirstObjectByType<SimpleWater>();
+        cam = GetComponent<Camera>();
     }
 
     void LateUpdate()   // runs after the player has moved, so no jitter
@@ -29,7 +36,16 @@ public class SurfCamera : MonoBehaviour
         }
 
         Vector3 desired = target.position + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, height, -distance);
-        transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSmoothing * Time.deltaTime));
+        Vector3 pos = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSmoothing * Time.deltaTime));
+
+        // Never let the camera (or the bottom of its view) go under the wave beneath it
+        if (water != null)
+        {
+            float nearClip = cam != null ? cam.nearClipPlane : 0.3f;
+            float minY = water.GetHeight(pos) + surfaceMargin + nearClip;
+            if (pos.y < minY) pos.y = minY;
+        }
+        transform.position = pos;
         transform.LookAt(target.position + Vector3.up * lookHeight);
     }
 }
