@@ -81,9 +81,26 @@ public class PlayerPowerUps : MonoBehaviour
 
     void Update()
     {
+        // Timer ran out -> play the "power-up ended" sound (a shield used up by a bite doesn't count)
+        if (Expired(ref shieldUntil) | Expired(ref jumpUntil) | Expired(ref speedUntil))
+        {
+            if (health == null) health = GetComponent<PlayerHealth>();
+            if (health != null && !health.IsDead) health.PlayPowerUpEndSound();
+        }
+
         if (board == null) return;
         board.JumpUnlocked = HasJump;
         board.SpeedMultiplier = HasSpeed ? speedMultiplier : 1f;
+    }
+
+    PlayerHealth health;
+
+    // True once, on the frame the timer passes; then clears it so it doesn't fire again
+    static bool Expired(ref float until)
+    {
+        if (until <= 0f || Time.time < until) return false;
+        until = 0f;
+        return true;
     }
 
     void OnGUI()

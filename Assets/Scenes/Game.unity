@@ -849,6 +849,15 @@ MonoBehaviour:
   heartSpacing: 0.1
   deathSceneName: Death Screen
   deathScreenDelay: 0
+  hitSound: {fileID: 8300000, guid: 191b816653b06ce488be6c12de1faa4b, type: 3}
+  hitVolume: 1
+  deathSound: {fileID: 8300000, guid: d47e6ed162da1f740ad807d00f4679f3, type: 3}
+  deathVolume: 1
+  powerUpEndSound: {fileID: 8300000, guid: d47e6ed162da1f740ad807d00f4679f3, type: 3}
+  powerUpEndVolume: 1
+  landSound: {fileID: 8300000, guid: 251f4d0bc48513347aa7c937f5392a95, type: 3}
+  landVolume: 1
+  minLandingImpact: 1
   onDamaged:
     m_PersistentCalls:
       m_Calls: []
