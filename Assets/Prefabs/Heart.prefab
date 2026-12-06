@@ -132,3 +132,5 @@ MonoBehaviour:
   bobAmount: 0.15
   bobSpeed: 2
   spinSpeed: 60
+  pickupSound: {fileID: 8300000, guid: 705e65a5befded9281caec5ed3bb48e2, type: 3}
+  pickupVolume: 1

@@ -26,6 +26,10 @@ public class FloatingItem : MonoBehaviour
     public float pickupRadius = 1.5f;      // also counts as touching within this distance of the centre (sideways)
     public float pickupHeight = 3f;        // ...and this far above/below
 
+    [Header("Sound")]
+    public AudioClip pickupSound;          // played when the item is collected (for the SeaMine: its explosion)
+    [Range(0f, 1f)] public float pickupVolume = 1f;
+
     float bobPhase;
     PlayerHealth player;
     Renderer[] itemRenderers;
@@ -102,7 +106,11 @@ public class FloatingItem : MonoBehaviour
         {
             case ItemType.Heart:
                 // Only used up if it actually adds a heart (stays on the water when health is full)
-                if (player.Heal(1)) Destroy(gameObject);
+                if (player.Heal(1))
+                {
+                    PlayPickupSound();
+                    Destroy(gameObject);
+                }
                 break;
 
             case ItemType.SeaMine:
@@ -110,15 +118,31 @@ public class FloatingItem : MonoBehaviour
                 // unless the player is still in the safe window after a hit; then it stays armed.
                 if (player.IsInvulnerable || player.IsDead) break;
                 if (player.TakeDamage(1)) Debug.Log("Hit a sea mine!");
+                if (!player.IsDead) PlayPickupSound();   // explosion (skipped if this killed the player: death sound plays alone)
                 Destroy(gameObject);
                 break;
 
             default:
                 // Shield / Jump / SpeedBoost: timed power-ups (see PlayerPowerUps)
                 if (player.PowerUps != null) player.PowerUps.Activate(type);
+                PlayPickupSound();
                 Destroy(gameObject);
                 break;
         }
+    }
+
+    // Plays the pickup sound as 2D audio (same loudness wherever the camera is),
+    // on a temporary object so it keeps playing after this item is destroyed.
+    void PlayPickupSound()
+    {
+        if (pickupSound == null) return;
+        GameObject go = new GameObject("PickupSound");
+        AudioSource src = go.AddComponent<AudioSource>();
+        src.clip = pickupSound;
+        src.volume = pickupVolume;
+        src.spatialBlend = 0f;
+        src.Play();
+        Destroy(go, pickupSound.length + 0.1f);
     }
 
     void OnDrawGizmosSelected()

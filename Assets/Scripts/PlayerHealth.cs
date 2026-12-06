@@ -32,6 +32,17 @@ public class PlayerHealth : MonoBehaviour
     public string deathSceneName = "Death Screen";   // must match the scene name exactly (and be in Build Settings)
     public float deathScreenDelay = 1.5f;            // seconds to wait after dying before switching scenes (0 = instant)
 
+    [Header("Sound")]
+    public AudioClip hitSound;              // played when a shark bite or sea mine takes a heart
+    [Range(0f, 1f)] public float hitVolume = 1f;
+    public AudioClip deathSound;            // played when the last heart is lost
+    [Range(0f, 1f)] public float deathVolume = 1f;
+    public AudioClip powerUpEndSound;       // played when a power-up's timer runs out (see PlayerPowerUps)
+    [Range(0f, 1f)] public float powerUpEndVolume = 1f;
+    public AudioClip landSound;             // splash when the board lands back on the water after being in the air
+    [Range(0f, 1f)] public float landVolume = 1f;
+    public float minLandingImpact = 1f;     // ignore tiny landings slower than this (m/s)
+
     [Header("Events (optional, for sounds/effects later)")]
     public UnityEvent onDamaged;
     public UnityEvent onHealed;
@@ -71,6 +82,57 @@ public class PlayerHealth : MonoBehaviour
         // Same for the score
         Score = GetComponent<PlayerScore>();
         if (Score == null) Score = gameObject.AddComponent<PlayerScore>();
+
+#if UNITY_EDITOR
+        // Fallback in case the clip wasn't assigned in the Inspector
+        if (hitSound == null)
+            hitSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(DefaultHitSoundPath);
+        if (deathSound == null)
+            deathSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(DefaultDeathSoundPath);
+        if (powerUpEndSound == null)
+            powerUpEndSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(DefaultPowerUpEndSoundPath);
+        if (landSound == null)
+            landSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(DefaultLandSoundPath);
+#endif
+        if (hitSound == null) Debug.LogWarning("PlayerHealth: no Hit Sound assigned, hits will be silent.");
+        else hitSound.LoadAudioData();   // load now so the first hit isn't silent
+        if (deathSound != null) deathSound.LoadAudioData();
+        if (powerUpEndSound != null) powerUpEndSound.LoadAudioData();
+        if (landSound != null) landSound.LoadAudioData();
+
+        // Splash on landing
+        board = GetComponent<SurfboardController>();
+        if (board == null) board = FindFirstObjectByType<SurfboardController>();
+        if (board != null) board.Landed += OnLanded;
+
+        hitAudio = gameObject.AddComponent<AudioSource>();
+        hitAudio.playOnAwake = false;
+        hitAudio.spatialBlend = 0f;   // 2D: same loudness wherever the camera is
+    }
+
+    const string DefaultHitSoundPath = "Assets/AmazingSFX/Cozy Feedback SFX Free/Audio/UI/UI_Error_02.wav";
+    const string DefaultDeathSoundPath = "Assets/Free Pack/Explosion 8.wav";
+    const string DefaultPowerUpEndSoundPath = "Assets/Free Pack/Explosion 8.wav";
+    const string DefaultLandSoundPath = "Assets/Rocklynn Productions - Water Splash Pack/WaterSplash_Out_Short2.wav";
+
+    SurfboardController board;
+
+    void OnLanded(float impact)
+    {
+        if (IsDead || impact < minLandingImpact) return;
+        PlaySound(landSound, landVolume);
+    }
+
+    void OnDestroy()
+    {
+        if (board != null) board.Landed -= OnLanded;
+    }
+
+    public void PlayPowerUpEndSound() => PlaySound(powerUpEndSound, powerUpEndVolume);
+
+    void PlaySound(AudioClip clip, float volume)
+    {
+        if (clip != null && hitAudio != null) hitAudio.PlayOneShot(clip, volume);
     }
 
     // Returns true if the hit landed (false if blocked by shield / invulnerability).
@@ -93,12 +155,19 @@ public class PlayerHealth : MonoBehaviour
         if (IsDead)
         {
             Debug.Log("Player died.");
+            PlaySound(deathSound, deathVolume);   // death sound plays alone (no hit sound on the final hit)
             onDied?.Invoke();
             if (Score != null) Score.SaveFinalScore();   // so the Death Screen can show it
             Invoke(nameof(LoadDeathScreen), deathScreenDelay);
         }
+        else
+        {
+            PlaySound(hitSound, hitVolume);
+        }
         return true;
     }
+
+    AudioSource hitAudio;   // 2D one-shot source shared by all player sounds
 
     // Returns true if a heart was actually added (false if already full or dead).
     public bool Heal(int amount = 1)
