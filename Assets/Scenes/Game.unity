@@ -151,15 +151,15 @@ MonoBehaviour:
   prefab: {fileID: 8307237719378237892, guid: 9cb1d595e5d6be341b3b9a1ac449fc4a, type: 3}
   prefabs: []
   chaserPrefab: {fileID: 8307237719378237892, guid: 562788c9cf9264b40bb367f6d060d57e, type: 3}
-  spawnInterval: 5
-  spawnOnStart: 1
-  maxAlive: 5
+  spawnInterval: 2
+  spawnOnStart: 0
+  maxAlive: 100
   difficulty: 0
-  lifetime: 0
+  lifetime: 15
   areaSize: {x: 80, y: 80}
   aroundPlayer: 1
   minDistanceFromPlayer: 15
-  despawnDistance: 150
+  despawnDistance: 500
   water: {fileID: 0}
   heightOffset: 0
   randomYRotation: 1
@@ -945,15 +945,15 @@ MonoBehaviour:
   prefab: {fileID: 8307874679090574022, guid: b9735a32dfe45b942a501684aa16e094, type: 3}
   prefabs: []
   chaserPrefab: {fileID: 0}
-  spawnInterval: 3
+  spawnInterval: 1
   spawnOnStart: 1
-  maxAlive: 0
+  maxAlive: 200
   difficulty: 0
-  lifetime: 90
+  lifetime: 30
   areaSize: {x: 100, y: 100}
   aroundPlayer: 1
   minDistanceFromPlayer: 15
-  despawnDistance: 150
+  despawnDistance: 500
   water: {fileID: 0}
   heightOffset: 0
   randomYRotation: 1
