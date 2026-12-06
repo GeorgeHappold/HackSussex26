@@ -23,17 +23,30 @@ public class SharkMovement : MonoBehaviour
     public float maxLeadTime = 1f;           // aims where the player WILL be, up to this many seconds ahead
     [Range(0f, 1f)] public float turnSlowdown = 0.5f; // speed multiplier when the player is directly behind
 
+    public enum SharkRole { Auto, Chaser, Wanderer }
+
     [Header("Chasers vs wanderers")]
-    public int maxChasers = 5;               // at most this many sharks chase the player; the rest wander
-    public float wanderSpeedMultiplier = 1.5f; // wanderers swim this many times faster than chasers
-    [Tooltip("Wanderers bounce around inside a square this wide, centred on the player. Keep it small enough to stay out of the fog.")]
+    [Tooltip("Chaser = always chases the player (pink shark). Wanderer = never chases (normal shark). " +
+             "Auto = chases if fewer than Max Chasers are chasing, otherwise wanders.")]
+    public SharkRole role = SharkRole.Auto;
+    [Tooltip("At most this many sharks chase the player at once. Every other shark wanders. " +
+             "So the Spawner's Max Alive must be higher than this to get any wanderers.")]
+    public int maxChasers = 5;
+    [Tooltip("Wanderer speed as a fraction of the player's normal speed. 1.5 = 150% of the player")]
+    public float wanderSpeedFraction = 1.5f;
+    [Tooltip("Wanderers bounce around inside a square this wide, centred on the player")]
     public float wanderAreaSize = 80f;
-    public float boundaryMargin = 15f;       // and never closer than this to the edge of the water patch
+    [Tooltip("Wanderers also stay this far inside the wavy part of the water (where the waves haven't flattened out yet)")]
+    public float boundaryMargin = 10f;
 
     [Header("Biting")]
     public float biteRadius = 0.6f;          // how close the nose must get to the player's collider to bite
     public int biteDamage = 1;               // hearts removed per bite
     public float biteCooldown = 1f;          // seconds before this shark can bite again
+    [Tooltip("Wandering sharks hurt you if any part of their body (nose to tail) touches you, not just the nose")]
+    public bool wholeBodyBitesWhenWandering = true;
+    [Tooltip("Extra reach around the body for wanderers' body hits")]
+    public float bodyHitMargin = 0.2f;
 
     [Header("Floating")]
     [Range(0f, 1f)] public float visibleFraction = 1f / 3f; // how much of the body sits above water
@@ -60,14 +73,21 @@ public class SharkMovement : MonoBehaviour
     // Sharks currently chasing the player (shared by all sharks)
     static readonly System.Collections.Generic.List<SharkMovement> chasers = new System.Collections.Generic.List<SharkMovement>();
     public bool IsChasing => chasers.Contains(this);
+    public static int ChaserCount => chasers.Count;
 
     // Clears the list when Play starts, even with domain reload turned off
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetChasers() => chasers.Clear();
 
-    // A destroyed/disabled shark frees its chase slot for a wanderer
+    // Chaser sharks register the moment they're spawned, so the Spawner can count them straight away
+    void OnEnable()
+    {
+        if (role == SharkRole.Chaser && !chasers.Contains(this)) chasers.Add(this);
+    }
+
+    // A destroyed/disabled shark frees its chase slot
     void OnDisable() => chasers.Remove(this);
-    float speed, targetSpeed;
+    float speed, targetSpeed, wanderSpeed;
     float pitch, roll;                       // current wave angles (degrees)
     float bodyHeight, halfWidth;
     Vector3 centreOffset;                    // mesh centre relative to pivot, in local space
@@ -101,7 +121,10 @@ public class SharkMovement : MonoBehaviour
         MeasureBody();
         IgnoreWaterCollider();
 
+        // Both speeds are fractions of the PLAYER's normal speed (chasers 0.8 = 80%, wanderers 1.5 = 150%)
         targetSpeed = player != null ? player.normalSpeed * speedFraction : fallbackSpeed;
+        wanderSpeed = player != null ? player.normalSpeed * wanderSpeedFraction
+                                     : fallbackSpeed * wanderSpeedFraction / Mathf.Max(speedFraction, 0.01f);
     }
 
     // Measures the model while it faces straight ahead, so length/width/centre come out right
@@ -151,7 +174,7 @@ public class SharkMovement : MonoBehaviour
         Vector3 centre = rb.position + currentRot * centreOffset;
 
         // --- Grab a free chase slot if there is one (at most maxChasers sharks chase at once)
-        if (!IsChasing && player != null && chasers.Count < maxChasers)
+        if (role == SharkRole.Auto && !IsChasing && player != null && chasers.Count < maxChasers)
             chasers.Add(this);
 
         float wantedSpeed;
@@ -163,13 +186,18 @@ public class SharkMovement : MonoBehaviour
             noseDist = DistanceToPlayer(centre + Quaternion.Euler(0f, heading, 0f) * Vector3.forward * bodyHalfLength, playerPos);
         }
 
-        if (IsChasing)
+        if (IsChasing && player != null)
             wantedSpeed = Chase(centre, playerPos, noseDist, dt);
         else
             wantedSpeed = Wander(centre, dt);
+        wantedSpeed *= DifficultyManager.SharkSpeedMultiplier;   // sharks get faster over time
 
-        // --- Bite: any shark whose nose touches the player bites (chasing or not)
-        if (player != null && noseDist <= biteRadius && Time.time >= nextBiteTime && playerHealth != null)
+        // --- Bite: chasers bite with their nose; wanderers hurt you if ANY part of their body touches you
+        bool touching = noseDist <= biteRadius;
+        if (!touching && player != null && !IsChasing && wholeBodyBitesWhenWandering)
+            touching = BodyTouchesPlayer(centre, playerPos);
+
+        if (player != null && touching && Time.time >= nextBiteTime && playerHealth != null)
         {
             if (playerHealth.TakeDamage(biteDamage))
                 Debug.Log($"{name} bit the player!");
@@ -240,8 +268,8 @@ public class SharkMovement : MonoBehaviour
     }
 
     // Swim in a straight line; bounce off the edges of the play area. Returns the speed to swim at.
-    // The ocean is endless (the water patch follows the camera and its edge is hidden in fog),
-    // so the "edge" is a square around the player, kept inside the water patch.
+    // The ocean is endless (the wavy water patch follows the player and flattens out towards its edge),
+    // so the "edge" is a square around the player, kept inside the wavy part of the patch.
     float Wander(Vector3 centre, float dt)
     {
         Vector3 dir = Quaternion.Euler(0f, wanderHeading, 0f) * Vector3.forward;
@@ -258,7 +286,8 @@ public class SharkMovement : MonoBehaviour
         if (water != null)
         {
             if (!hasArea) c = water.transform.position;
-            half = Mathf.Min(half, water.size * 0.5f - boundaryMargin);
+            float wavyHalf = water.size * 0.5f * (1f - water.edgeFade);   // waves fade to flat beyond this
+            half = Mathf.Min(half, Mathf.Max(wavyHalf - boundaryMargin, 5f));
             hasArea = true;
         }
 
@@ -271,7 +300,25 @@ public class SharkMovement : MonoBehaviour
         }
 
         heading = Mathf.MoveTowardsAngle(heading, wanderHeading, turnSpeed * dt);
-        return targetSpeed * wanderSpeedMultiplier;
+        return wanderSpeed;
+    }
+
+    // Treats the body as a thick line from tail to nose and checks points along it.
+    // Body thickness comes from the measured model (half its width/height, whichever is smaller).
+    bool BodyTouchesPlayer(Vector3 centre, Vector3 playerPos)
+    {
+        const int samples = 9;
+        Vector3 forward = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+        Vector3 tail = centre - forward * bodyHalfLength;
+        Vector3 nose = centre + forward * bodyHalfLength;
+        float bodyRadius = Mathf.Min(halfWidth, bodyHeight * 0.5f) + bodyHitMargin;
+
+        for (int i = 0; i < samples; i++)
+        {
+            Vector3 p = Vector3.Lerp(tail, nose, i / (samples - 1f));
+            if (DistanceToPlayer(p, playerPos) <= bodyRadius) return true;
+        }
+        return false;
     }
 
     // Distance from a point to the nearest surface of the player's colliders
@@ -317,7 +364,16 @@ public class SharkMovement : MonoBehaviour
         // Red sphere = the bite zone at the shark's nose
         Gizmos.color = new Color(1f, 0.2f, 0.2f, 0.8f);
         Vector3 c = rb.position + rb.rotation * centreOffset;
-        Vector3 nose = c + Quaternion.Euler(0f, heading, 0f) * Vector3.forward * bodyHalfLength;
+        Vector3 forward = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+        Vector3 nose = c + forward * bodyHalfLength;
         Gizmos.DrawWireSphere(nose, biteRadius);
+
+        // Wanderers: the whole body is a hit zone too
+        if (!IsChasing && wholeBodyBitesWhenWandering)
+        {
+            float r = Mathf.Min(halfWidth, bodyHeight * 0.5f) + bodyHitMargin;
+            for (int i = 0; i < 9; i++)
+                Gizmos.DrawWireSphere(Vector3.Lerp(c - forward * bodyHalfLength, nose, i / 8f), r);
+        }
     }
 }

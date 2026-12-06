@@ -8,11 +8,19 @@ public class Spawner : MonoBehaviour
     [Header("What to spawn")]
     public GameObject prefab;                  // a single thing to spawn (e.g. the shark)
     public GameObject[] prefabs;               // OR a list: one is picked at random each time (e.g. items)
+    [Tooltip("Sharks only: spawned INSTEAD of the above while fewer sharks are chasing than this prefab's Max Chasers " +
+             "(e.g. the pink chasing shark). Leave empty to ignore.")]
+    public GameObject chaserPrefab;
 
-    [Header("Timing")]
+    [Header("Timing (these are the values at the START of the game)")]
     public float spawnInterval = 30f;
     public bool spawnOnStart = true;           // spawn one immediately instead of waiting the first interval
     public int maxAlive = 0;                   // 0 = no limit
+
+    public enum DifficultyScaling { Auto, Always, Never }
+    [Tooltip("Auto = speeds up over time if this spawner makes sharks or sea mines. " +
+             "Always/Never to choose yourself. See DifficultyManager for how much.")]
+    public DifficultyScaling difficulty = DifficultyScaling.Auto;
     public float lifetime = 0f;                // seconds before a spawned object disappears; 0 = never
 
     [Header("Area")]
@@ -31,26 +39,55 @@ public class Spawner : MonoBehaviour
     float timer;
     readonly List<GameObject> pool = new List<GameObject>();
     Transform player;
+    bool scalesWithDifficulty;
 
     void Start()
     {
         timer = spawnOnStart ? spawnInterval : 0f;
         SurfboardController board = FindFirstObjectByType<SurfboardController>();
         if (board != null) player = board.transform;
+
+        scalesWithDifficulty = difficulty == DifficultyScaling.Always ||
+                               (difficulty == DifficultyScaling.Auto && SpawnsSharksOrMines());
     }
 
     Vector3 AreaCentre() => aroundPlayer && player != null ? player.position : transform.position;
+
+    // Current values, after difficulty is applied
+    public float CurrentInterval =>
+        scalesWithDifficulty ? spawnInterval / Mathf.Max(DifficultyManager.SpawnRateMultiplier, 0.01f) : spawnInterval;
+
+    public int CurrentMaxAlive =>
+        maxAlive <= 0 ? 0 : (scalesWithDifficulty ? Mathf.RoundToInt(maxAlive * DifficultyManager.MaxAliveMultiplier) : maxAlive);
 
     void Update()
     {
         DespawnFarAway();
 
         timer += Time.deltaTime;
-        if (timer >= spawnInterval)
+        float interval = CurrentInterval;
+        if (timer >= interval)
         {
-            timer -= spawnInterval;
+            timer -= interval;
             Spawn();
         }
+    }
+
+    // Auto difficulty: does anything in this spawner's list contain a shark or a sea mine?
+    bool SpawnsSharksOrMines()
+    {
+        pool.Clear();
+        if (prefab != null) pool.Add(prefab);
+        if (prefabs != null) foreach (GameObject p in prefabs) if (p != null) pool.Add(p);
+        if (chaserPrefab != null) pool.Add(chaserPrefab);
+
+        foreach (GameObject p in pool)
+        {
+            if (p.GetComponentInChildren<SharkMovement>(true) != null) return true;
+            FloatingItem item = p.GetComponentInChildren<FloatingItem>(true);
+            if (item != null && item.type == ItemType.SeaMine) return true;
+        }
+        return false;
     }
 
     void Spawn()
@@ -61,7 +98,8 @@ public class Spawner : MonoBehaviour
             Debug.LogWarning("Spawner: no prefab assigned.", this);
             return;
         }
-        if (maxAlive > 0 && CountAlive() >= maxAlive) return;
+        int cap = CurrentMaxAlive;
+        if (cap > 0 && CountAlive() >= cap) return;
 
         Vector3 centre = AreaCentre();
         Vector3 pos = centre;
@@ -87,6 +125,14 @@ public class Spawner : MonoBehaviour
     // Picks at random from Prefab + everything in Prefabs (empty slots are skipped).
     GameObject PickPrefab()
     {
+        // Top up the chasers first (pink sharks), then spawn the normal ones
+        if (chaserPrefab != null)
+        {
+            SharkMovement chaser = chaserPrefab.GetComponentInChildren<SharkMovement>(true);
+            int maxChasers = chaser != null ? chaser.maxChasers : 5;
+            if (SharkMovement.ChaserCount < maxChasers) return chaserPrefab;
+        }
+
         pool.Clear();
         if (prefab != null) pool.Add(prefab);
         if (prefabs != null)

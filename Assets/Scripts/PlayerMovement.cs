@@ -129,6 +129,7 @@ public class SurfboardController : MonoBehaviour
         if (throttle > 0.1f) targetSpeed = fastSpeed;
         if (throttle < -0.1f) targetSpeed = slowSpeed;
         targetSpeed *= SpeedMultiplier;   // Speed Boost power-up
+        targetSpeed *= DifficultyManager.PlayerSpeedMultiplier;   // gets faster the longer you survive
         speed = Mathf.MoveTowards(speed, targetSpeed, acceleration * dt);
 
         // --- Drift: hard steer to start, only stops when you nearly let go (no flickering)

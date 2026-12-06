@@ -211,10 +211,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e95f908fe69825a45bfc8a5527012a1f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SharkMovement
+  role: 2
   water: {fileID: 0}
   player: {fileID: 0}
   waterHeight: 0
-  speedFraction: 0.7
+  speedFraction: 0.8
   fallbackSpeed: 12
   acceleration: 12
   turnSpeed: 180
