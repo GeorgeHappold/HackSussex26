@@ -5,6 +5,7 @@ using UnityEngine;
 // - Jump:        lets you jump with Space for `duration` seconds
 // - SpeedBoost:  multiplies your speed by `speedMultiplier` for `duration` seconds
 // Picking up the same power-up again resets its timer.
+// While a power-up is active, its box appears under the score box with the seconds left inside it.
 // Added to the player automatically by PlayerHealth if it isn't there already.
 public class PlayerPowerUps : MonoBehaviour
 {
@@ -16,16 +17,38 @@ public class PlayerPowerUps : MonoBehaviour
     [Header("Speed boost")]
     public float speedMultiplier = 1.5f;
 
+    [Header("Power-up boxes (drag in your box sprites)")]
+    public Sprite shieldBox;
+    public Sprite jumpBox;
+    public Sprite speedBox;
+
     [Header("On-screen timers")]
     public bool showTimers = true;
-    public int fontSize = 24;
-    public float topOffset = 85f;          // drawn just under the hearts
+    public Font font;                      // drag a .ttf/.otf font here (empty = Unity's default)
+    [Tooltip("Box size compared to the score box (1 = same height)")]
+    public float boxScale = 0.8f;
+    public float boxGap = 5f;              // space between boxes
+    [Tooltip("Box height used if there's no score box on screen")]
+    public float fallbackBoxHeight = 70f;
+    [Tooltip("Boxes blink when this many seconds are left (0 = never blink)")]
+    public float blinkWhenBelow = 3f;
+
+    [Header("Time inside the box")]
+    [Tooltip("Where the light part of the timer pill starts and ends, as a fraction of the whole image's width (skips the icon and the clock)")]
+    [Range(0f, 1f)] public float timerTextLeft = 0.58f;
+    [Range(0f, 1f)] public float timerTextRight = 0.95f;
+    [Tooltip("Text size as a fraction of the box's height")]
+    [Range(0.1f, 1f)] public float timerTextSize = 0.33f;
+    [Tooltip("Nudge the time up (-) or down (+), as a fraction of the box's height")]
+    [Range(-0.5f, 0.5f)] public float timerTextNudgeDown = 0f;
+    public Color textColour = new Color(0.45f, 0.25f, 0.08f);
 
     public bool HasShield => Time.time < shieldUntil;
     public bool HasJump   => Time.time < jumpUntil;
     public bool HasSpeed  => Time.time < speedUntil;
 
     SurfboardController board;
+    PlayerScore score;
     float shieldUntil, jumpUntil, speedUntil;
     GUIStyle style;
 
@@ -67,21 +90,72 @@ public class PlayerPowerUps : MonoBehaviour
     {
         if (!showTimers) return;
         if (style == null)
-            style = new GUIStyle(GUI.skin.label) { fontSize = fontSize, fontStyle = FontStyle.Bold };
+        {
+            style = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            if (font != null) style.font = font;
+        }
 
-        float y = topOffset;
-        y = DrawTimer("SHIELD", shieldUntil, new Color(0.3f, 0.7f, 1f), y);
-        y = DrawTimer("JUMP (Space)", jumpUntil, new Color(0.4f, 1f, 0.4f), y);
-        DrawTimer($"SPEED x{speedMultiplier:0.#}", speedUntil, new Color(1f, 0.8f, 0.2f), y);
+        // Line the boxes up under the score box, at the same left edge
+        if (score == null) score = GetComponent<PlayerScore>();
+        float x, y, height;
+        if (score != null && score.TryGetBoxScreenRect(out Rect scoreRect))
+        {
+            x = scoreRect.x;
+            y = scoreRect.yMax + boxGap;
+            height = scoreRect.height * boxScale;
+        }
+        else
+        {
+            x = 20f;
+            y = (score != null) ? score.BottomY + boxGap : 85f;
+            height = fallbackBoxHeight;
+        }
+
+        // Only active power-ups get a box, so they stack with no gaps
+        y = DrawBox(shieldBox, shieldUntil, x, y, height);
+        y = DrawBox(jumpBox,   jumpUntil,   x, y, height);
+        DrawBox(speedBox, speedUntil, x, y, height);
     }
 
-    float DrawTimer(string label, float until, Color color, float y)
+    float DrawBox(Sprite sprite, float until, float x, float y, float height)
     {
         float left = until - Time.time;
         if (left <= 0f) return y;
 
-        style.normal.textColor = color;
-        GUI.Label(new Rect(20, y, 400, fontSize * 1.5f), $"{label}  {Mathf.CeilToInt(left)}s", style);
-        return y + fontSize * 1.4f;
+        // Blink in the last few seconds so the player knows it's running out
+        bool hidden = left < blinkWhenBelow && Mathf.Repeat(Time.time * 4f, 1f) < 0.3f;
+
+        // Keep the sprite's own shape (no stretching)
+        float aspect = sprite != null ? sprite.rect.width / sprite.rect.height : 3f;
+        Rect box = new Rect(x, y, height * aspect, height);
+
+        if (!hidden)
+        {
+            if (sprite != null) DrawSprite(box, sprite);
+
+            style.fontSize = Mathf.Max(8, Mathf.RoundToInt(height * timerTextSize));
+            Rect area = new Rect(
+                box.x + box.width * timerTextLeft,
+                box.y + box.height * timerTextNudgeDown,
+                box.width * (timerTextRight - timerTextLeft),
+                box.height);
+            string text = $"{Mathf.CeilToInt(left)}s";
+
+            style.normal.textColor = new Color(1f, 1f, 1f, 0.5f);
+            GUI.Label(new Rect(area.x + 2, area.y + 2, area.width, area.height), text, style);
+            style.normal.textColor = textColour;
+            GUI.Label(area, text, style);
+        }
+
+        return y + height + boxGap;
+    }
+
+    // Draws just this sprite's part of its texture (works for sliced sprite sheets too)
+    static void DrawSprite(Rect r, Sprite s)
+    {
+        Texture2D tex = s.texture;
+        Rect tr = s.textureRect;
+        Rect uv = new Rect(tr.x / tex.width, tr.y / tex.height, tr.width / tex.width, tr.height / tex.height);
+        GUI.DrawTextureWithTexCoords(r, tex, uv, true);
     }
 }

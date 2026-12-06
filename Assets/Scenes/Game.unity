@@ -704,6 +704,8 @@ GameObject:
   - component: {fileID: 1097423517}
   - component: {fileID: 1097423522}
   - component: {fileID: 1097423523}
+  - component: {fileID: 1097423524}
+  - component: {fileID: 1097423525}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -837,6 +839,8 @@ MonoBehaviour:
   blinkRate: 10
   showHearts: 1
   heartSize: 48
+  deathSceneName: Death Screen
+  deathScreenDelay: 0
   onDamaged:
     m_PersistentCalls:
       m_Calls: []
@@ -846,6 +850,46 @@ MonoBehaviour:
   onDied:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1097423524
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1097423516}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05fea4ec3755c1f4c945e49d79cdd1e5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerScore
+  pointsPerMetre: 1
+  pointsPerAirSecond: 100
+  minAirTimeForBonus: 0.3
+  showScore: 1
+  font: {fileID: 12800000, guid: 168d90f5194ab284ab520c17145661f1, type: 3}
+  fontSize: 32
+  popupDuration: 1.2
+--- !u!114 &1097423525
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1097423516}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f13d918cfc706946b80c217cfcb4bbd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerPowerUps
+  shieldDuration: 20
+  jumpDuration: 20
+  speedDuration: 20
+  speedMultiplier: 1.5
+  showTimers: 1
+  font: {fileID: 12800000, guid: 168d90f5194ab284ab520c17145661f1, type: 3}
+  fontSize: 24
+  topOffset: 85
+  gapBelowScore: 5
 --- !u!1 &1169083075
 GameObject:
   m_ObjectHideFlags: 0
